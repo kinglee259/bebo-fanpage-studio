@@ -11,6 +11,8 @@
   const selected = new Set();
   let pubDateFilter = vnDayOffset(0); // '' = all
   let insDate = vnDayOffset(0);
+  let pullingLibrary = false;
+  const sendLog = (agent, level, msg) => fetch('/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent, level, msg }) }).catch(() => {});
 
   function tickUsClock() {
     const now = new Date();
@@ -233,7 +235,9 @@
             : '<span class="muted" style="font-size:11.5px;">Chưa có từ khóa — bấm Auto-Lọc 7 ngày trên Exporter để nạp kho Win!</span>';
         }
       }
-      $('runStatus').textContent = h.pipelineRunning ? `🚀 ${h.pipelineStatusText}` : 'Sẵn sàng · Remake 100% đa phong cách (Ma trận biến thiên) + luật gốc Muse.';
+      if (!pullingLibrary) {
+        $('runStatus').textContent = h.pipelineRunning ? `🚀 ${h.pipelineStatusText}` : 'Sẵn sàng · Remake 100% đa phong cách (Ma trận biến thiên) + luật gốc Muse.';
+      }
       inbox = inb.items || [];
       jobs = jb.jobs || [];
       const logList = jb.logs || inb.logs || [];
@@ -261,48 +265,62 @@
     });
   });
 
-  function pullLibraryFromExporter(limit = 25) {
+  function pullLibraryFromExporter(limit = 30) {
     return new Promise((resolve) => {
+      pullingLibrary = true;
       const btn = $('btnPullLibrary');
-      if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang kéo Library…'; }
-      $('runStatus').textContent = '📥 Đang yêu cầu Exporter tự quét Library 7 ngày (≥30 cmt & đột biến, khớp DNA)…';
+      if (btn) { btn.disabled = true; btn.textContent = `⏳ Đang kéo ${limit} bài…`; }
+      const startMsg = `📥 Đang gọi Bé Bơ Exporter tự lấy ${limit} bài Library 7 ngày (≥30 cmt, khớp DNA)…`;
+      $('runStatus').textContent = startMsg;
+      void sendLog('spy', 'info', startMsg);
       let done = false;
       const finish = (res) => {
         if (done) return;
         done = true;
+        pullingLibrary = false;
         clearTimeout(tm);
         window.removeEventListener('message', onMsg);
         if (btn) { btn.disabled = false; btn.textContent = '📥 Tự kéo Library 7 ngày'; }
+        if (res.ok) {
+          const okMsg = `✅ Đã lấy ${res.accepted}/${limit} bài từ Library (quét ${res.scanned7d} bài 7 ngày) → đã nạp lên Kho Win!`;
+          $('runStatus').textContent = okMsg;
+          void sendLog('spy', 'ok', okMsg);
+        } else {
+          const errMsg = `❌ Lấy bài từ Library thất bại: ${res.error || 'Exporter không phản hồi'}`;
+          $('runStatus').textContent = errMsg;
+          void sendLog('spy', 'err', errMsg);
+        }
         resolve(res);
       };
       const onMsg = (e) => {
         if (e.source !== window || e.origin !== location.origin || e.data?.type !== 'bb-fanpage-curate-library-result') return;
-        finish(e.data.result || { ok: false, error: 'Không có phản hồi' });
+        finish(e.data.result || { ok: false, error: 'Exporter trả về rỗng' });
       };
       window.addEventListener('message', onMsg);
-      const tm = setTimeout(() => finish({ ok: false, error: 'Hết giờ chờ Exporter (hãy Reload Extension Exporter ở chrome://extensions)' }), 60000);
+      const tm = setTimeout(() => finish({ ok: false, error: 'Quá 30s không thấy Exporter phản hồi — hãy Reload Extension ở chrome://extensions rồi F5 lại trang 6969!' }), 30000);
       window.postMessage({ type: 'bb-fanpage-curate-library', limit }, location.origin);
     });
   }
 
   $('btnPullLibrary')?.addEventListener('click', async () => {
-    const res = await pullLibraryFromExporter(25);
-    $('runStatus').textContent = res.ok
-      ? `✅ Đã tự kéo ${res.accepted} bài ngon nhất từ Library (${res.scanned7d} bài 7 ngày) về Fanpage!`
-      : ('❌ ' + (res.error || 'Chưa kéo được từ Exporter'));
-    refreshAll();
+    const res = await pullLibraryFromExporter(30);
+    await refreshAll();
+    if (!res.ok) alert('Không kéo được bài từ Library:\n' + (res.error || 'Exporter không phản hồi'));
   });
 
   $('btnAutoPilot')?.addEventListener('click', async () => {
     const isOn = $('btnAutoPilot').dataset.on === '1';
     if (!isOn) {
-      if (!confirm('Bật 1-CLICK FULL AUTO?\nHệ thống sẽ tự kéo bài Library 7 ngày từ Exporter (nếu kho thiếu) → ép Remake 100% đa phong cách → rải 20 bài/ngày giờ Mỹ (bài 1 đăng ngay)!')) return;
+      if (!confirm('Bật 1-CLICK FULL AUTO?\nBước 1: Tự kéo 30 bài Library 7 ngày từ Exporter → hiện lên Kho Win\nBước 2: Muse Remake 100% đa phong cách\nBước 3: Bài 1 đăng ngay, bài 2→20 rải giờ Mỹ thức!')) return;
       const freshCnt = inbox.filter((p) => !isUsedLive(p)).length;
-      const target = Number($('setDailyLimit')?.value) || 20;
-      if (freshCnt < target) {
-        const pull = await pullLibraryFromExporter(Math.max(25, target));
-        if (pull.ok) $('runStatus').textContent = `✅ Đã tự kéo ${pull.accepted} bài từ Library → đang khởi chạy 1-Click Auto...`;
+      const target = Math.max(30, Number($('setDailyLimit')?.value) || 20);
+      if (freshCnt < 20) {
+        const pull = await pullLibraryFromExporter(target);
         await refreshAll();
+        if (!pull.ok) {
+          alert('Chưa kéo được 30 bài từ Library Exporter:\n' + (pull.error || 'Không có phản hồi'));
+          return;
+        }
       }
     }
     const r = await fetch('/api/autopilot/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !isOn }) }).then((x) => x.json());

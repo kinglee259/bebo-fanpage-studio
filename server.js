@@ -291,6 +291,12 @@ const server = http.createServer(async (req, res) => {
     const urlObj = new URL(req.url, `http://${HOST}:${PORT}`);
     const pathname = urlObj.pathname;
 
+    if (pathname === '/api/log' && req.method === 'POST') {
+      const body = await parseBody(req);
+      pushLog(body.agent || 'spy', body.level || 'info', body.msg || '');
+      return sendJson(res, 200, { ok: true });
+    }
+
     if (pathname === '/api/health' && req.method === 'GET') {
       const settings = db.getSettings();
       return sendJson(res, 200, {
