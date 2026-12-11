@@ -1,0 +1,10 @@
+data/
+output/
+logs/
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+*.pyc
+.env
+.env.*

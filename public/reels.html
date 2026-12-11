@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>🎬 Spy Reels · Bé Bơ Fanpage Studio</title>
+  <style>
+    :root { --bg:#0d120c; --card:#141c13; --line:rgba(163,230,53,.2); --ink:#eef5e9; --muted:#9ab093; --accent:#a3e635; --input:#0a0f09; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); padding:18px 20px 48px; }
+    .wrap { max-width:1180px; margin:0 auto; }
+    .top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+    h1 { margin:0; font-size:20px; color:#bef264; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:14px; }
+    .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .btn { background:#1d281b; color:var(--ink); border:1px solid var(--line); border-radius:9px; padding:7px 12px; font-size:12.5px; font-weight:700; cursor:pointer; text-decoration:none; }
+    .btn.primary { background:#365314; border-color:#84cc16; color:#ecfccb; }
+    .btn.danger { background:#3f1414; border-color:#f87171; color:#fecaca; }
+    input, textarea { background:var(--input); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:7px 10px; font-size:12.5px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; }
+    .item { background:#10170f; border:1px solid var(--line); border-radius:12px; padding:12px; display:flex; flex-direction:column; gap:6px; }
+    .muted { color:var(--muted); font-size:12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>🎬 Spy Reels (Trang riêng · Nghiên cứu &amp; Lưu Reel Win)</h1>
+        <div class="muted">Lưu các bài Reel đối thủ / viral từ Facebook &amp; Exporter để theo dõi View, Like, Comment và chuẩn bị luồng Auto-Reel sau này.</div>
+      </div>
+      <div class="row">
+        <a class="btn" href="/">← Về Fanpage Studio</a>
+        <button type="button" class="btn" id="btnReload">↻ Làm mới</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <b style="color:#bef264;display:block;margin-bottom:8px;">➕ Lưu nhanh Reel để theo dõi</b>
+      <div class="row">
+        <input id="rUrl" placeholder="Link Facebook Reel (https://www.facebook.com/reel/...)" style="flex:2;min-width:260px;">
+        <input id="rPage" placeholder="Tên Page nguồn" style="flex:1;min-width:140px;">
+        <input id="rViews" type="number" placeholder="Views" style="width:95px;">
+        <input id="rCmts" type="number" placeholder="Comments" style="width:95px;">
+        <button type="button" class="btn primary" id="btnAdd">💾 Lưu Reel</button>
+      </div>
+      <input id="rCap" placeholder="Hook / Caption / Ghi chú ý tưởng..." style="width:100%;margin-top:8px;">
+    </div>
+
+    <div class="card">
+      <b style="color:#bef264;display:block;margin-bottom:10px;">📋 Kho Reel đang Spy (<span id="rCount">0</span>)</b>
+      <div id="rGrid" class="grid"></div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      async function load() {
+        const r = await fetch('/api/reels', { cache: 'no-store' }).then((x) => x.json());
+        const items = r.items || [];
+        $('rCount').textContent = String(items.length);
+        $('rGrid').innerHTML = items.length ? items.map((x) => `
+          <div class="item">
+            <div class="row" style="justify-content:space-between;">
+              <b>${esc(x.page_name || 'Facebook Reel')}</b>
+              <button type="button" class="btn danger" data-del="${esc(x.reel_id)}" style="padding:2px 7px;font-size:11px;">✕</button>
+            </div>
+            <div style="font-size:12.5px;color:#fde047;font-weight:700;">👁️ ${x.views_count || 0} · 👍 ${x.reactions_count || 0} · 💬 ${x.comments_count || 0}</div>
+            <div style="font-size:12.5px;">${esc(x.caption || x.notes || '(Chưa có ghi chú)')}</div>
+            ${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener" style="color:#a3e635;font-size:12px;">Mở Reel trên Facebook ↗</a>` : ''}
+          </div>
+        `).join('') : '<div class="muted">Chưa có Reel nào được lưu. Dán link Reel ở trên hoặc đẩy từ Exporter vào <code>POST /api/reels</code>.</div>';
+      }
+      $('btnAdd').addEventListener('click', async () => {
+        const url = $('rUrl').value.trim();
+        if (!url) return alert('Nhập link Facebook Reel!');
+        const m = /reel\/(\d+)/i.exec(url);
+        await fetch('/api/reels', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            reel_id: m ? m[1] : ('reel_' + Date.now()),
+            url,
+            page_name: $('rPage').value.trim(),
+            views_count: Number($('rViews').value) || 0,
+            comments_count: Number($('rCmts').value) || 0,
+            caption: $('rCap').value.trim()
+          })
+        });
+        $('rUrl').value = ''; $('rCap').value = '';
+        load();
+      });
+      $('rGrid').addEventListener('click', async (e) => {
+        const b = e.target.closest('[data-del]');
+        if (!b) return;
+        await fetch('/api/reels/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.dataset.del }) });
+        load();
+      });
+      $('btnReload').addEventListener('click', load);
+      load();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>📣 Bé Bơ Fanpage Studio (Port 6969)</title>
+  <style>
+    :root { --bg:#0d120c; --card:#141c13; --line:rgba(163,230,53,.18); --ink:#eef5e9; --muted:#9ab093; --accent:#a3e635; --input:#0a0f09; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); padding:14px 18px 48px; }
+    .wrap { max-width:1320px; margin:0 auto; }
+    .topbar { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:10px 14px; background:var(--card); border:1px solid var(--line); border-radius:14px; margin-bottom:12px; }
+    .brand { display:flex; align-items:center; gap:10px; }
+    .brand h1 { margin:0; font-size:17px; color:#bef264; }
+    .nav { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px; }
+    .nav .tab-btn { background:#182216; color:var(--ink); border:1px solid var(--line); border-radius:10px; padding:8px 13px; font-size:13px; font-weight:700; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
+    .nav .tab-btn.on { background:#365314; border-color:#84cc16; color:#ecfccb; }
+    .tab { display:none; }
+    .tab.on { display:block; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+    .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .btn { background:#1d281b; color:var(--ink); border:1px solid var(--line); border-radius:9px; padding:7px 12px; font-size:12.5px; font-weight:700; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:5px; }
+    .btn:hover { border-color:var(--accent); }
+    .btn.primary { background:#365314; border-color:#84cc16; color:#ecfccb; }
+    .btn.blue { background:#0c2d48; border-color:#38bdf8; color:#e0f2fe; }
+    .btn.danger { background:#3f1414; border-color:#f87171; color:#fecaca; }
+    .btn.sm { padding:4px 9px; font-size:11.5px; }
+    .btn:disabled { opacity:.55; cursor:not-allowed; }
+    input, textarea, select { background:var(--input); color:var(--ink); border:1px solid var(--line); border-radius:9px; padding:7px 10px; font-size:12.5px; font-family:inherit; }
+    .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:700; background:rgba(255,255,255,.07); }
+    .st-PUBLISHED, .st-TEST_OK, .st-REMAKED { background:rgba(134,239,172,.18); color:#86efac; }
+    .st-QUEUED, .st-CLAIMED, .st-VERIFYING, .st-REMAKING, .st-SCHEDULED { background:rgba(250,204,21,.18); color:#fde047; }
+    .st-FAILED { background:rgba(248,113,113,.2); color:#fca5a5; }
+    .win-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:12px; margin-top:10px; }
+    .win-card { background:#10170f; border:1px solid var(--line); border-radius:12px; padding:10px; display:flex; flex-direction:column; gap:8px; cursor:pointer; }
+    .win-card.sel { border-color:#a3e635; box-shadow:0 0 0 2px rgba(163,230,53,.3); }
+    .win-card img { width:100%; height:170px; object-fit:cover; border-radius:8px; background:#070a06; }
+    .live-log { background:#080c07; border:1px solid var(--line); border-radius:10px; padding:8px 10px; height:150px; overflow:auto; font-family:ui-monospace,Consolas,monospace; font-size:11.5px; line-height:1.5; }
+    .ll-ok { color:#86efac; } .ll-err { color:#fca5a5; } .ll-warn { color:#fde047; } .ll-info { color:#cbd5e1; }
+    .kpis { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:10px; }
+    @media (max-width:900px) { .kpis { grid-template-columns:repeat(2,1fr); } }
+    .kpi { background:rgba(255,255,255,.03); border:1px solid var(--line); border-radius:12px; padding:10px; }
+    .kpi small { color:var(--muted); font-size:11px; display:block; }
+    .kpi strong { font-size:18px; display:block; margin-top:3px; }
+    .job-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:12px; }
+    .job-card { background:#10170f; border:1px solid var(--line); border-radius:12px; padding:10px; display:flex; gap:10px; }
+    .job-card img { width:74px; height:74px; border-radius:8px; object-fit:cover; background:#070a06; flex:0 0 auto; }
+    .muted { color:var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <div class="brand">
+        <h1>📣 Bé Bơ Fanpage Studio <span class="muted" style="font-size:12px;font-weight:500;">· Port 6969</span></h1>
+        <span id="usClock" class="pill" style="color:#bef264;">🇺🇸 --:-- ET</span>
+        <span id="connBadge" class="pill">⏳ Exporter...</span>
+        <button type="button" id="tgBadge" class="pill" style="cursor:pointer;border:1px solid var(--line);color:inherit;" title="Bấm để Test gửi Telegram (dùng chung Bot với Studio 6868)">🤖 Telegram...</button>
+      </div>
+      <div class="row">
+        <label class="muted" style="font-size:12px;">Page ID:</label>
+        <input id="setPageId" value="61594152293952" style="width:155px;">
+        <label class="muted" style="font-size:12px;">KPI/ngày:</label>
+        <input id="setDailyLimit" type="number" min="1" max="40" value="20" style="width:66px;">
+        <button type="button" class="btn sm" id="btnSaveSettings">💾 Lưu</button>
+      </div>
+    </div>
+
+    <div class="nav">
+      <button type="button" class="tab-btn on" data-tab="run">🚀 Chạy &amp; Kho Win (<span id="cntWin">0</span>)</button>
+      <button type="button" class="tab-btn" data-tab="scheduled">🕒 Chờ đăng (<span id="cntSched">0</span>)</button>
+      <button type="button" class="tab-btn" data-tab="published">✅ Đã đăng (<span id="cntPub">0</span>)</button>
+      <button type="button" class="tab-btn" data-tab="insights">📊 Insights</button>
+      <a class="tab-btn" href="/reels" target="_blank" rel="noopener">🎬 Spy Reels ↗</a>
+    </div>
+
+    <!-- TAB 1: CHẠY & KHO WIN -->
+    <section class="tab on" id="tab-run">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+          <div class="row">
+            <select id="runMode">
+              <option value="TEST">🧪 Test Dry (Muse Remake + Up ảnh · Không bấm Đăng)</option>
+              <option value="LIVE_ONE">🎯 Đăng 1 bài ngay (Muse Remake → Đăng thật)</option>
+              <option value="LIVE_SELECTED" selected>🚀 Đăng Selected (Muse Remake → Hẹn lịch 20 bài/ngày · Giờ Mỹ)</option>
+            </select>
+            <label style="font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+              <input type="checkbox" id="chkSkipRemake"> Bỏ qua Muse (dùng ảnh gốc / đã remake)
+            </label>
+            <button type="button" class="btn primary" id="btnStart">▶ START</button>
+            <button type="button" class="btn danger" id="btnStop">■ STOP</button>
+          </div>
+          <div class="row">
+            <button type="button" class="btn sm" id="btnSelectAll">☑️ Chọn hết</button>
+            <button type="button" class="btn sm" id="btnClearSel">Bỏ chọn</button>
+            <button type="button" class="btn sm" id="btnRefreshAll">↻ Làm mới</button>
+          </div>
+        </div>
+        <div id="runStatus" style="font-size:12.5px;color:#bef264;margin-bottom:8px;">Sẵn sàng · Title Muse cố định ngắn gọn 5–20 từ + kế thừa luật Muse từ Studio 6868.</div>
+        <div id="remakeProgressBox" style="display:none;background:#0b110a;border:1px solid rgba(163,230,53,.3);border-radius:10px;padding:10px 12px;margin-bottom:8px;"></div>
+        <div id="liveLog" class="live-log"></div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+          <b style="color:#bef264;">⭐ Kho Bài Win (Export từ Exporter Winlist · không cần check trùng group)</b>
+          <span class="muted" style="font-size:12px;" id="selSummary">Đang chọn: 0 bài</span>
+        </div>
+        <div id="winGrid" class="win-grid"></div>
+      </div>
+
+      <details id="winUsedDetails" class="card" style="display:none;">
+        <summary style="cursor:pointer;font-weight:700;color:var(--muted);">📦 Kho Win đã lên lịch / đã đăng LIVE (<span id="cntWinUsed">0</span>) — bấm để hiện &amp; lấy lại khi cần</summary>
+        <div id="winUsedGrid" class="win-grid"></div>
+      </details>
+    </section>
+
+    <!-- TAB 2: CHỜ ĐĂNG -->
+    <section class="tab" id="tab-scheduled">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+          <b style="color:#bef264;">🕒 Danh sách Chờ Đăng (Tự rải 20 bài/ngày trong khung giờ Mỹ thức 06:00–23:30 ET)</b>
+          <div class="row">
+            <button type="button" class="btn sm" id="btnTriggerPoll">⚡ Quét &amp; Đăng bài tới giờ ngay</button>
+            <button type="button" class="btn sm danger" id="btnKillAllJobs">🛑 Kill tất cả job chờ</button>
+          </div>
+        </div>
+        <div id="schedGrid" class="job-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: ĐÃ ĐĂNG -->
+    <section class="tab" id="tab-published">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px;">
+          <div class="row">
+            <b style="color:#bef264;">✅ Danh sách Đã Đăng lên Fanpage</b>
+            <button type="button" class="btn sm primary" id="btnPubToday">Hôm nay</button>
+            <button type="button" class="btn sm" id="btnPubYesterday">Hôm qua</button>
+            <input type="date" id="pubCustomDate" style="height:28px;">
+            <button type="button" class="btn sm" id="btnPubAll">Tất cả</button>
+          </div>
+          <div class="row">
+            <button type="button" class="btn sm blue" id="btnScanMetrics">🔥 Quét Like / Comment (đo bài Win)</button>
+          </div>
+        </div>
+        <div id="metricsStatus" style="font-size:12px;color:#bef264;margin-bottom:8px;"></div>
+        <div id="pubGrid" class="job-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: INSIGHTS -->
+    <section class="tab" id="tab-insights">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px;">
+          <div class="row">
+            <b id="insTitle" style="color:#bef264;font-size:15px;">📊 Insights Fanpage</b>
+            <button type="button" class="btn sm primary" id="btnInsToday">Hôm nay</button>
+            <button type="button" class="btn sm" id="btnInsYesterday">Hôm qua</button>
+            <input type="date" id="insCustomDate" style="height:28px;">
+          </div>
+          <div class="row">
+            <button type="button" class="btn sm blue" id="btnInsScan">🔥 Quét Like/Cmt</button>
+            <button type="button" class="btn sm primary" id="btnSendTg">🤖 Gửi Telegram</button>
+          </div>
+        </div>
+        <div id="insKpis" class="kpis"></div>
+      </div>
+
+      <div class="card">
+        <b style="color:#bef264;display:block;margin-bottom:8px;">🏆 Top Bài Win trên Fanpage (Xếp theo Comment &amp; Like)</b>
+        <div id="insTopPosts" class="job-grid"></div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
