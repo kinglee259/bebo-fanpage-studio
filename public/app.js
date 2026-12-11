@@ -12,7 +12,22 @@
   let pubDateFilter = vnDayOffset(0); // '' = all
   let insDate = vnDayOffset(0);
   let pullingLibrary = false;
-  const sendLog = (agent, level, msg) => fetch('/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent, level, msg }) }).catch(() => {});
+  const localLogs = [];
+  let lastServerLogs = [];
+  function renderLogs() {
+    const combined = [...lastServerLogs, ...localLogs].slice(-150);
+    if ($('liveLog')) {
+      $('liveLog').innerHTML = combined.map((l) => `<div class="ll-${esc(l.level || 'info')}">[${esc(l.at)}] [${esc(l.agent)}] ${esc(l.msg)}</div>`).join('') || '<div class="muted">Chưa có log...</div>';
+      $('liveLog').scrollTop = $('liveLog').scrollHeight;
+    }
+  }
+  const sendLog = (agent, level, msg) => {
+    const at = new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false });
+    localLogs.push({ at, agent, level, msg });
+    if (localLogs.length > 40) localLogs.shift();
+    renderLogs();
+    fetch('/api/log', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ agent, level, msg }) }).then((r) => { if (r.ok) localLogs.length = 0; }).catch(() => {});
+  };
 
   function tickUsClock() {
     const now = new Date();
@@ -240,9 +255,8 @@
       }
       inbox = inb.items || [];
       jobs = jb.jobs || [];
-      const logList = jb.logs || inb.logs || [];
-      $('liveLog').innerHTML = logList.map((l) => `<div class="ll-${esc(l.level || 'info')}">[${esc(l.at)}] [${esc(l.agent)}] ${esc(l.msg)}</div>`).join('') || '<div class="muted">Chưa có log...</div>';
-      $('liveLog').scrollTop = $('liveLog').scrollHeight;
+      lastServerLogs = jb.logs || inb.logs || [];
+      renderLogs();
       renderRemakeProgress(h.pipelineRunning, h.pipelineStatusText);
       renderInbox();
       renderJobs();
