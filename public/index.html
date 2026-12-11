@@ -59,10 +59,26 @@
       </div>
       <div class="row">
         <label class="muted" style="font-size:12px;">Page ID:</label>
-        <input id="setPageId" value="61594152293952" style="width:155px;">
+        <input id="setPageId" value="61594152293952" style="width:155px;" title="Tự đổ Fanpage ID của bạn">
         <label class="muted" style="font-size:12px;">KPI/ngày:</label>
-        <input id="setDailyLimit" type="number" min="1" max="40" value="20" style="width:66px;">
+        <input id="setDailyLimit" type="number" min="1" max="40" value="20" style="width:60px;">
+        <button type="button" class="btn sm" data-kpi-preset="5" title="Tuần 1 dưỡng Page">5</button>
+        <button type="button" class="btn sm" data-kpi-preset="10" title="Tuần 2–3 tăng tốc">10</button>
+        <button type="button" class="btn sm" data-kpi-preset="20" title="Full tốc">20</button>
         <button type="button" class="btn sm" id="btnSaveSettings">💾 Lưu</button>
+      </div>
+    </div>
+
+    <div class="card" style="padding:10px 14px;border-color:rgba(163,230,53,.35);background:rgba(163,230,53,.05);">
+      <div class="row" style="justify-content:space-between;">
+        <div style="font-size:12.5px;line-height:1.45;">
+          <b style="color:#bef264;">🧠 DNA Chủ Đề Tự Học (0 nhập tay):</b>
+          <span id="dnaLabel" class="muted">Đang phân tích...</span>
+          <div id="dnaKeywords" style="margin-top:3px;"></div>
+        </div>
+        <div class="row">
+          <button type="button" class="btn primary" id="btnAutoPilot" style="padding:8px 14px;">⚡ BẬT 1-CLICK FULL AUTO</button>
+        </div>
       </div>
     </div>
 

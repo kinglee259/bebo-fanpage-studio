@@ -5,6 +5,7 @@ const path = require('path');
 const { FanpageDB, vnDateStr } = require('./lib/db');
 const { FanpageMuseRunner } = require('./lib/muse_runner');
 const { SharedTelegramNotifier } = require('./lib/telegram_notify');
+const { learnTopicDna, scorePostAgainstDna } = require('./lib/topic_brain');
 
 const PORT = 6969;
 const HOST = '127.0.0.1';
@@ -108,8 +109,9 @@ function buildInsights(targetDate = '') {
   const likes = published.reduce((s, j) => s + (Number(j.reactions_count) || 0), 0);
   const comments = published.reduce((s, j) => s + (Number(j.comments_count) || 0), 0);
   const shares = published.reduce((s, j) => s + (Number(j.shares_count) || 0), 0);
+  const revenueUsd = Math.round(published.reduce((s, j) => s + (Number(j.revenue_usd) || 0), 0) * 100) / 100;
   const topPosts = [...published]
-    .sort((a, b) => (b.comments_count * 3 + b.reactions_count) - (a.comments_count * 3 + a.reactions_count) || b.id - a.id)
+    .sort((a, b) => (Number(b.revenue_usd || 0) - Number(a.revenue_usd || 0)) || (b.comments_count * 3 + b.reactions_count) - (a.comments_count * 3 + a.reactions_count) || b.id - a.id)
     .slice(0, 15);
   return {
     ok: true,
@@ -123,15 +125,16 @@ function buildInsights(targetDate = '') {
       likes,
       comments,
       shares,
+      revenueUsd,
       avgComments: published.length ? Math.round((comments / published.length) * 10) / 10 : 0,
-      winPostsCount: published.filter((j) => (Number(j.comments_count) || 0) >= 10 || (Number(j.reactions_count) || 0) >= 50).length
+      winPostsCount: published.filter((j) => (Number(j.comments_count) || 0) >= 10 || (Number(j.reactions_count) || 0) >= 50 || Number(j.revenue_usd || 0) > 0).length
     },
     topPosts,
     dayJobs
   };
 }
 
-async function runFanpagePipeline({ postIds = [], mode = 'TEST', skipRemake = false }) {
+async function runFanpagePipeline({ postIds = [], mode = 'TEST', skipRemake = false, forceRemake = false }) {
   if (pipelineRunning) throw new Error('Pipeline đang chạy, hãy đợi xong hoặc bấm Dừng');
   pipelineRunning = true;
   pipelineStop = false;
@@ -140,8 +143,9 @@ async function runFanpagePipeline({ postIds = [], mode = 'TEST', skipRemake = fa
   const dailyLimit = Math.max(1, Number(settings.daily_limit) || 20);
   const isLive = mode === 'LIVE_ONE' || mode === 'LIVE_SELECTED';
   const targetIds = mode === 'LIVE_ONE' ? postIds.slice(0, 1) : postIds;
+  const dna = learnTopicDna(db.listJobs(300), db.listInbox(200));
 
-  pushLog('scheduler', 'ok', `▶ Bắt đầu luồng Fanpage (${mode}) cho ${targetIds.length} bài Win · KPI ${dailyLimit} bài/ngày (giờ Mỹ thức)`);
+  pushLog('scheduler', 'ok', `▶ Bắt đầu luồng Fanpage (${mode}) cho ${targetIds.length} bài Win · KPI ${dailyLimit}/ngày · DNA: ${dna.source}`);
   try {
     for (let i = 0; i < targetIds.length; i++) {
       if (pipelineStop) { pushLog('scheduler', 'warn', '⏹ Đã dừng theo lệnh người dùng.'); break; }
@@ -153,9 +157,10 @@ async function runFanpagePipeline({ postIds = [], mode = 'TEST', skipRemake = fa
       let imageFile = row.remaked_image_path ? path.basename(row.remaked_image_path) : '';
       let caption = row.remaked_caption || '';
 
-      if (!skipRemake && (!imageFile || !fs.existsSync(path.join(db.outputDir, imageFile)))) {
+      const mustRemake = forceRemake || (!skipRemake && (!imageFile || !fs.existsSync(path.join(db.outputDir, imageFile))));
+      if (mustRemake) {
         db.updateInbox(id, { status: 'REMAKING', last_error: '' });
-        const rem = await muse.remakePost(row);
+        const rem = await muse.remakePost(row, { themeHint: dna.themeHint });
         if (!rem.ok) {
           db.updateInbox(id, { status: 'FAILED', last_error: rem.error || 'Muse remake lỗi' });
           pushLog('muse', 'err', `❌ Remake thất bại #${id.slice(-6)}: ${rem.error}`);
@@ -196,6 +201,36 @@ async function runFanpagePipeline({ postIds = [], mode = 'TEST', skipRemake = fa
   }
 }
 
+async function runAutoPilotTick() {
+  const settings = db.getSettings();
+  if (settings.auto_pilot !== '1' || pipelineRunning) return { ran: false, reason: 'OFF_OR_BUSY' };
+  const ins = buildInsights(vnDateStr(Date.now()));
+  const gap = ins.summary.remainingTarget;
+  if (gap <= 0) return { ran: false, reason: 'KPI_FULL' };
+
+  const allInbox = db.listInbox(200);
+  const fresh = allInbox.filter((p) => !['SCHEDULED', 'PUBLISHED', 'REMAKING'].includes(p.status) && p.image_path && fs.existsSync(p.image_path));
+  if (!fresh.length) {
+    const today = vnDateStr(Date.now());
+    if (settings.auto_notified_day !== today) {
+      db.saveSettings({ auto_notified_day: today });
+      pushLog('scheduler', 'warn', '⚠️ 1-Click Auto: Kho Win Fanpage đã hết bài có ảnh, cần bấm Auto-Lọc 7 ngày từ Exporter!');
+      void tg.send(`⚠️ <b>Fanpage 1-Click Auto:</b> Kho Win đã cạn (còn thiếu ${gap}/${ins.summary.dailyTarget} bài hôm nay). Hãy bấm <b>⚡ Auto-Lọc 7 ngày → Fanpage</b> trên Exporter!`);
+    }
+    return { ran: false, reason: 'EMPTY_INBOX' };
+  }
+
+  const dna = learnTopicDna(db.listJobs(300), allInbox);
+  // Pick up to min(gap, 4) posts per tick ranked by DNA coherence + comment count so Remake runs smoothly
+  const picks = [...fresh]
+    .sort((a, b) => scorePostAgainstDna(b, dna) - scorePostAgainstDna(a, dna))
+    .slice(0, Math.min(gap, 4));
+  pushLog('scheduler', 'ok', `⚡ 1-Click Auto: chọn ${picks.length} bài khớp DNA (${dna.source}) → ép Remake 100% đa phong cách & lên lịch giờ Mỹ!`);
+  void runFanpagePipeline({ postIds: picks.map((p) => p.source_post_id), mode: 'LIVE_SELECTED', skipRemake: false, forceRemake: true }).catch((e) => pushLog('scheduler', 'err', e.message));
+  return { ran: true, picked: picks.length };
+}
+setInterval(() => { void runAutoPilotTick().catch(() => {}); }, 15 * 60 * 1000);
+
 const server = http.createServer(async (req, res) => {
   try {
     if (req.method === 'OPTIONS') {
@@ -206,6 +241,7 @@ const server = http.createServer(async (req, res) => {
     const pathname = urlObj.pathname;
 
     if (pathname === '/api/health' && req.method === 'GET') {
+      const settings = db.getSettings();
       return sendJson(res, 200, {
         ok: true,
         app: 'bebo-fanpage-studio',
@@ -214,9 +250,25 @@ const server = http.createServer(async (req, res) => {
         lastExporterPing,
         pipelineRunning,
         pipelineStatusText,
+        autoPilot: settings.auto_pilot === '1',
+        topicDna: learnTopicDna(db.listJobs(300), db.listInbox(200)),
         telegramReady: tg.loadStudioTelegramConfig().enabled,
-        settings: db.getSettings()
+        settings
       });
+    }
+
+    if (pathname === '/api/topic-dna' && req.method === 'GET') {
+      return sendJson(res, 200, { ok: true, dna: learnTopicDna(db.listJobs(300), db.listInbox(200)) });
+    }
+
+    if (pathname === '/api/autopilot/toggle' && req.method === 'POST') {
+      const body = await parseBody(req);
+      const next = body.enabled === true || body.enabled === '1' ? '1' : '0';
+      db.saveSettings({ auto_pilot: next });
+      pushLog('scheduler', next === '1' ? 'ok' : 'warn', next === '1' ? '⚡ ĐÃ BẬT 1-CLICK FULL AUTO FANPAGE (chạy tự động mỗi 15p · Remake 100%)' : '⏸️ Đã tắt 1-Click Full Auto Fanpage');
+      let tickRes = null;
+      if (next === '1') tickRes = await runAutoPilotTick();
+      return sendJson(res, 200, { ok: true, autoPilot: next === '1', tickRes });
     }
 
     if (pathname === '/api/settings' && req.method === 'POST') {

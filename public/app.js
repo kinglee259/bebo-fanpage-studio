@@ -148,7 +148,7 @@
     $('insKpis').innerHTML = [
       ['✅ Đã đăng / KPI', `${s.publishedCount}/${s.dailyTarget} (${pct}%)`, '#86efac'],
       ['🕒 Đang chờ đăng', s.queuedCount, '#fde047'],
-      ['❌ Lỗi', s.failedCount, '#fca5a5'],
+      ['💰 Thu nhập ($)', `$${Number(s.revenueUsd || 0).toFixed(2)}`, '#a3e635'],
       ['👍 Tổng Like', s.likes, '#7dd3fc'],
       ['💬 Tổng Comment', `${s.comments} (TB ${s.avgComments})`, '#bef264'],
       ['🏆 Bài Win (≥10 cmt)', s.winPostsCount, '#a3e635']
@@ -218,7 +218,22 @@
       $('connBadge').className = 'pill ' + (h.exporterConnected ? 'st-PUBLISHED' : 'st-QUEUED');
       $('tgBadge').textContent = h.telegramReady ? '🤖 Telegram ON (chung Studio)' : '⚪ Telegram OFF';
       $('tgBadge').className = 'pill ' + (h.telegramReady ? 'st-PUBLISHED' : '');
-      $('runStatus').textContent = h.pipelineRunning ? `🚀 ${h.pipelineStatusText}` : 'Sẵn sàng · Muse kế thừa luật Studio 6868 + Title 5–20 từ.';
+      const apBtn = $('btnAutoPilot');
+      if (apBtn) {
+        apBtn.dataset.on = h.autoPilot ? '1' : '0';
+        apBtn.textContent = h.autoPilot ? '🟢 1-CLICK FULL AUTO: ĐANG CHẠY (Bấm tắt)' : '⚡ BẬT 1-CLICK FULL AUTO';
+        apBtn.className = 'btn ' + (h.autoPilot ? 'danger' : 'primary');
+      }
+      if (h.topicDna) {
+        if ($('dnaLabel')) $('dnaLabel').textContent = h.topicDna.sourceLabel || '';
+        if ($('dnaKeywords')) {
+          const kws = h.topicDna.keywords || [];
+          $('dnaKeywords').innerHTML = kws.length
+            ? kws.map((k) => `<span class="pill" style="margin-right:4px;margin-top:2px;color:#bef264;">#${esc(k)}</span>`).join('')
+            : '<span class="muted" style="font-size:11.5px;">Chưa có từ khóa — bấm Auto-Lọc 7 ngày trên Exporter để nạp kho Win!</span>';
+        }
+      }
+      $('runStatus').textContent = h.pipelineRunning ? `🚀 ${h.pipelineStatusText}` : 'Sẵn sàng · Remake 100% đa phong cách (Ma trận biến thiên) + luật gốc Muse.';
       inbox = inb.items || [];
       jobs = jb.jobs || [];
       const logList = jb.logs || inb.logs || [];
@@ -236,6 +251,24 @@
       body: JSON.stringify({ page_id: $('setPageId').value.trim(), daily_limit: $('setDailyLimit').value.trim() })
     });
     $('runStatus').textContent = '✅ Đã lưu cài đặt Fanpage & KPI/ngày.';
+  });
+
+  document.querySelectorAll('[data-kpi-preset]').forEach((b) => {
+    b.addEventListener('click', async () => {
+      $('setDailyLimit').value = b.dataset.kpiPreset;
+      await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ daily_limit: b.dataset.kpiPreset }) });
+      $('runStatus').textContent = `✅ Đã chuyển lộ trình Fanpage sang ${b.dataset.kpiPreset} bài/ngày.`;
+    });
+  });
+
+  $('btnAutoPilot')?.addEventListener('click', async () => {
+    const isOn = $('btnAutoPilot').dataset.on === '1';
+    if (!isOn && !confirm('Bật 1-CLICK FULL AUTO?\nHệ thống sẽ tự chọn bài khớp DNA chủ đề → ép Remake 100% đa phong cách → rải lịch giờ Mỹ thức → Exporter tự đăng thật!')) return;
+    const r = await fetch('/api/autopilot/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !isOn }) }).then((x) => x.json());
+    if (r.ok) {
+      if (r.autoPilot) window.postMessage({ type: 'bb-fanpage-poll-now' }, location.origin);
+      refreshAll();
+    }
   });
 
   $('btnSelectAll').addEventListener('click', () => { inbox.filter((p) => !isUsedLive(p)).forEach((p) => selected.add(p.source_post_id)); renderInbox(); });
