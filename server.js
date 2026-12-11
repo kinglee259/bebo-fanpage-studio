@@ -570,6 +570,20 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+if (process.env.FANPAGE_DEV_MODE === '1' && process.send) {
+  let restarting = false;
+  process.on('message', (m) => {
+    if (m?.type !== 'RESTART_WHEN_IDLE' || restarting) return;
+    if (pipelineRunning || muse.activeProcs.size > 0) {
+      process.send?.({ type: 'RESTART_DEFERRED' });
+      return;
+    }
+    restarting = true;
+    server.close(() => { db.close(); process.exit(75); });
+    server.closeIdleConnections?.();
+  });
+}
+
 server.listen(PORT, HOST, () => {
   console.log(`📣 Bé Bơ Fanpage Studio running at http://${HOST}:${PORT}`);
 });
