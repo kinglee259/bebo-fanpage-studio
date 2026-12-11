@@ -261,9 +261,50 @@
     });
   });
 
+  function pullLibraryFromExporter(limit = 25) {
+    return new Promise((resolve) => {
+      const btn = $('btnPullLibrary');
+      if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang kéo Library…'; }
+      $('runStatus').textContent = '📥 Đang yêu cầu Exporter tự quét Library 7 ngày (≥30 cmt & đột biến, khớp DNA)…';
+      let done = false;
+      const finish = (res) => {
+        if (done) return;
+        done = true;
+        clearTimeout(tm);
+        window.removeEventListener('message', onMsg);
+        if (btn) { btn.disabled = false; btn.textContent = '📥 Tự kéo Library 7 ngày'; }
+        resolve(res);
+      };
+      const onMsg = (e) => {
+        if (e.source !== window || e.origin !== location.origin || e.data?.type !== 'bb-fanpage-curate-library-result') return;
+        finish(e.data.result || { ok: false, error: 'Không có phản hồi' });
+      };
+      window.addEventListener('message', onMsg);
+      const tm = setTimeout(() => finish({ ok: false, error: 'Hết giờ chờ Exporter (hãy Reload Extension Exporter ở chrome://extensions)' }), 60000);
+      window.postMessage({ type: 'bb-fanpage-curate-library', limit }, location.origin);
+    });
+  }
+
+  $('btnPullLibrary')?.addEventListener('click', async () => {
+    const res = await pullLibraryFromExporter(25);
+    $('runStatus').textContent = res.ok
+      ? `✅ Đã tự kéo ${res.accepted} bài ngon nhất từ Library (${res.scanned7d} bài 7 ngày) về Fanpage!`
+      : ('❌ ' + (res.error || 'Chưa kéo được từ Exporter'));
+    refreshAll();
+  });
+
   $('btnAutoPilot')?.addEventListener('click', async () => {
     const isOn = $('btnAutoPilot').dataset.on === '1';
-    if (!isOn && !confirm('Bật 1-CLICK FULL AUTO?\nHệ thống sẽ tự chọn bài khớp DNA chủ đề → ép Remake 100% đa phong cách → rải lịch giờ Mỹ thức → Exporter tự đăng thật!')) return;
+    if (!isOn) {
+      if (!confirm('Bật 1-CLICK FULL AUTO?\nHệ thống sẽ tự kéo bài Library 7 ngày từ Exporter (nếu kho thiếu) → ép Remake 100% đa phong cách → rải 20 bài/ngày giờ Mỹ (bài 1 đăng ngay)!')) return;
+      const freshCnt = inbox.filter((p) => !isUsedLive(p)).length;
+      const target = Number($('setDailyLimit')?.value) || 20;
+      if (freshCnt < target) {
+        const pull = await pullLibraryFromExporter(Math.max(25, target));
+        if (pull.ok) $('runStatus').textContent = `✅ Đã tự kéo ${pull.accepted} bài từ Library → đang khởi chạy 1-Click Auto...`;
+        await refreshAll();
+      }
+    }
     const r = await fetch('/api/autopilot/toggle', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: !isOn }) }).then((x) => x.json());
     if (r.ok) {
       if (r.autoPilot) window.postMessage({ type: 'bb-fanpage-poll-now' }, location.origin);
