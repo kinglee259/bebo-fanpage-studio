@@ -13,11 +13,62 @@ const ROOT_DIR = __dirname;
 const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
 const db = new FanpageDB(ROOT_DIR);
 
+const LOGS_DIR = path.join(ROOT_DIR, 'logs');
+fs.mkdirSync(LOGS_DIR, { recursive: true });
+
+function cleanupOldDailyLogs() {
+  const today = vnDateStr(Date.now());
+  try {
+    for (const f of fs.readdirSync(LOGS_DIR)) {
+      if (/^fanpage_(?:events_)?\d{4}-\d{2}-\d{2}\.(?:log|jsonl)$/.test(f) && !f.includes(today)) {
+        fs.rmSync(path.join(LOGS_DIR, f), { force: true });
+      }
+    }
+  } catch {}
+}
+
+function writeDailyPostLog() {
+  cleanupOldDailyLogs();
+  const today = vnDateStr(Date.now());
+  const pubToday = db.listJobs(300)
+    .filter((j) => j.mode === 'LIVE' && j.status === 'PUBLISHED' && vnDateStr(Date.parse(j.finished_at || j.created_at || 0)) === today)
+    .reverse();
+  const lines = [
+    `=== BE BO FANPAGE DAILY LOG · ${today} · Tong: ${pubToday.length} bai ===`,
+    ...pubToday.map((j, i) => {
+      const hhmm = new Date(j.finished_at || j.created_at).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false });
+      const link = j.fb_post_url || `(chua co link · Page ${j.page_id})`;
+      const cap = String(j.caption || '').replace(/\s+/g, ' ').trim().slice(0, 70);
+      return `${i + 1}. [${hhmm}] ${link} | ${cap}`;
+    })
+  ];
+  const logFile = path.join(LOGS_DIR, `fanpage_${today}.log`);
+  fs.writeFileSync(logFile, lines.join('\n') + '\n', 'utf8');
+  return { file: logFile, count: pubToday.length, text: lines.join('\n') };
+}
+cleanupOldDailyLogs();
+
 const logs = [];
+// Nạp lại log JSONL hôm nay khi restart (giống Studio 6868)
+try {
+  const evFile = path.join(LOGS_DIR, `fanpage_events_${vnDateStr(Date.now())}.jsonl`);
+  if (fs.existsSync(evFile)) {
+    for (const line of fs.readFileSync(evFile, 'utf8').split(/\r?\n/).slice(-250)) {
+      if (!line.trim()) continue;
+      try { logs.push(JSON.parse(line)); } catch {}
+    }
+  }
+} catch {}
+
 function pushLog(agent, level, msg) {
   const at = new Date().toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false });
-  logs.push({ at, agent, level, msg: String(msg || '') });
+  const entry = { ts: new Date().toISOString(), at, agent, level, msg: String(msg || '') };
+  logs.push(entry);
   if (logs.length > 250) logs.shift();
+  try {
+    const evFile = path.join(LOGS_DIR, `fanpage_events_${vnDateStr(Date.now())}.jsonl`);
+    fs.appendFileSync(evFile, JSON.stringify(entry) + '\n', 'utf8');
+  } catch {}
 }
 
 const muse = new FanpageMuseRunner(
@@ -221,11 +272,11 @@ async function runAutoPilotTick() {
   }
 
   const dna = learnTopicDna(db.listJobs(300), allInbox);
-  // Pick up to min(gap, 4) posts per tick ranked by DNA coherence + comment count so Remake runs smoothly
+  // Tạo Muse 1 mạch đủ toàn bộ KPI còn thiếu trong ngày (vd 20 bài) rồi lên lịch sẵn hết (bài 1 đăng ngay, bài 2..20 rải giờ Mỹ)
   const picks = [...fresh]
     .sort((a, b) => scorePostAgainstDna(b, dna) - scorePostAgainstDna(a, dna))
-    .slice(0, Math.min(gap, 4));
-  pushLog('scheduler', 'ok', `⚡ 1-Click Auto: chọn ${picks.length} bài khớp DNA (${dna.source}) → ép Remake 100% đa phong cách & lên lịch giờ Mỹ!`);
+    .slice(0, gap);
+  pushLog('scheduler', 'ok', `⚡ 1-Click Auto: chọn đủ ${picks.length}/${gap} bài khớp DNA (${dna.source}) → chạy Muse 1 mạch & lên lịch sẵn cả ngày!`);
   void runFanpagePipeline({ postIds: picks.map((p) => p.source_post_id), mode: 'LIVE_SELECTED', skipRemake: false, forceRemake: true }).catch((e) => pushLog('scheduler', 'err', e.message));
   return { ran: true, picked: picks.length };
 }
@@ -425,6 +476,7 @@ const server = http.createServer(async (req, res) => {
       });
       if (job) {
         if (job.source_post_id && job.status === 'PUBLISHED') db.updateInbox(job.source_post_id, { status: 'PUBLISHED' });
+        if (job.mode === 'LIVE' && job.status === 'PUBLISHED') writeDailyPostLog();
         pushLog('autopost', job.status === 'FAILED' ? 'err' : 'ok', `Job #${job.id} → ${job.status} (${job.result_code}): ${job.result_message}`);
         if (job.mode === 'LIVE' && job.status === 'PUBLISHED') {
           void tg.send(`📣 <b>Fanpage Đã Lên Bài!</b> (Job #${job.id})\n📝 ${(job.caption || '').slice(0, 90)}\n${job.fb_post_url ? `🔗 ${job.fb_post_url}` : ''}`);
@@ -462,6 +514,12 @@ const server = http.createServer(async (req, res) => {
       const updated = db.updateMetrics(Array.isArray(body.items) ? body.items : []);
       pushLog('spy', 'ok', `🔥 Đã cập nhật Like/Comment/Share cho ${updated} bài Fanpage!`);
       return sendJson(res, 200, { ok: true, updated });
+    }
+
+    if (pathname === '/api/daily-log' && req.method === 'GET') {
+      const out = writeDailyPostLog();
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+      return res.end(out.text);
     }
 
     if (pathname === '/api/insights' && req.method === 'GET') {
